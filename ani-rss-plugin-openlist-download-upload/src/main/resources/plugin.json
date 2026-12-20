@@ -1,0 +1,67 @@
+{
+  "name": "OpenList下载上传",
+  "description": "下载完成后将文件上传到 OpenList，支持番剧和剧场版路径、洗版、上传后清理，并可附带上传封面/背景图与 NFO。",
+  "owner": "sucooer",
+  "repo": "ani-rss-plugin",
+  "version": "${plugin.version}",
+  "filename": "${project.artifactId}.jar",
+  "minVersion": "${minVersion}",
+  "type": "notification",
+  "params": {
+    "template": false,
+    "fields": [
+      {
+        "key": "openListUploadHost",
+        "label": "Host",
+        "type": "text",
+        "required": true,
+        "default": "http://127.0.0.1:5244"
+      },
+      {
+        "key": "openListUploadApiKey",
+        "label": "ApiKey",
+        "type": "password",
+        "required": true,
+        "placeholder": "openlist-xxxxxx"
+      },
+      {
+        "key": "openListUploadTargetPath",
+        "label": "上传位置",
+        "type": "text",
+        "required": true,
+        "default": "/115/Media/番剧/${title}/Season ${season}"
+      },
+      {
+        "key": "openListUploadOvaTargetPath",
+        "label": "上传位置（剧场版）",
+        "type": "text",
+        "required": true,
+        "default": "/115/Media/剧场版/${title}"
+      },
+      {
+        "key": "openListUploadDeleteLocalFile",
+        "label": "上传完成后删除本地文件",
+        "type": "switch",
+        "default": false
+      },
+      {
+        "key": "openListUploadDeleteOldEpisode",
+        "label": "删除旧的同集文件",
+        "type": "switch",
+        "default": false
+      },
+      {
+        "key": "openListUploadImage",
+        "label": "上传封面与背景图（poster/fanart）",
+        "type": "switch",
+        "default": false
+      },
+      {
+        "key": "openListUploadNfo",
+        "label": "上传 NFO（同集 .nfo 与 tvshow.nfo）",
+        "type": "switch",
+        "default": false
+      }
+    ]
+  }
+}
