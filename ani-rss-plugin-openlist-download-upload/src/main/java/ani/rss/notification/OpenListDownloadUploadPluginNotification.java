@@ -330,32 +330,49 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
         if (!uploadImage && !uploadNfo) {
             return;
         }
+        // 剧目级文件（poster/fanart/tvshow.nfo）传到剧目根目录（目标路径上一级），
+        // 同集 .nfo 与 season.nfo 留在 Season 目录；剧场版目标本身即根目录。
+        String showTarget = ova ? target : parentPath(target);
         // 云端已有文件大小，用于跳过未变化的附带文件；查询失败时照常上传
-        Map<String, Long> cloudSizes = new LinkedHashMap<>();
-        try {
-            for (OpenListFileInfo info : OpenListUtil.getInstance(connection).fsList(target, true)) {
-                if (Objects.nonNull(info.getName()) && Objects.nonNull(info.getSize())) {
-                    cloudSizes.put(info.getName(), info.getSize());
-                }
-            }
-        } catch (Exception e) {
-            log.warn("查询云端目录失败，附带文件将直接上传 {}: {}", target, e.getMessage());
-        }
+        Map<String, Long> cloudSizes = cloudSizes(connection, target);
+        Map<String, Long> showCloudSizes = showTarget.equals(target) ? cloudSizes : cloudSizes(connection, showTarget);
 
         if (uploadImage) {
             try {
-                uploadImages(connection, ani, localPath, target, cloudSizes);
+                uploadImages(connection, ani, localPath, showTarget, showCloudSizes);
             } catch (Exception e) {
                 log.error("OpenList 上传封面/背景图失败 {}: {}", ani.getTitle(), e.getMessage(), e);
             }
         }
         if (uploadNfo) {
             try {
-                uploadNfoFiles(connection, localPath, target, ova, cloudSizes);
+                uploadNfoFiles(connection, localPath, target, showTarget, ova, cloudSizes, showCloudSizes);
             } catch (Exception e) {
                 log.error("OpenList 上传 NFO 失败 {}: {}", ani.getTitle(), e.getMessage(), e);
             }
         }
+    }
+
+    /** 云端目录已有文件大小，查询失败时返回空表（附带文件直接上传）。 */
+    private Map<String, Long> cloudSizes(OpenListConfig connection, String path) {
+        Map<String, Long> sizes = new LinkedHashMap<>();
+        try {
+            for (OpenListFileInfo info : OpenListUtil.getInstance(connection).fsList(path, true)) {
+                if (Objects.nonNull(info.getName()) && Objects.nonNull(info.getSize())) {
+                    sizes.put(info.getName(), info.getSize());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("查询云端目录失败，附带文件将直接上传 {}: {}", path, e.getMessage());
+        }
+        return sizes;
+    }
+
+    /** 云端路径的上一级目录；已是根目录时原样返回。 */
+    private String parentPath(String path) {
+        String trimmed = StrUtil.removeSuffix(path, "/");
+        int idx = trimmed.lastIndexOf('/');
+        return idx > 0 ? trimmed.substring(0, idx) : trimmed;
     }
 
     private boolean alreadyUploaded(Map<String, Long> cloudSizes, String filename, long size) {
@@ -367,7 +384,7 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
         return false;
     }
 
-    /** 上传 poster（封面）与 fanart（背景图）到目标目录，单张失败不影响另一张。 */
+    /** 上传 poster（封面）与 fanart（背景图）到剧目根目录，单张失败不影响另一张。 */
     private void uploadImages(OpenListConfig connection, Ani ani, String localPath, String target,
                               Map<String, Long> cloudSizes) {
         try {
@@ -487,11 +504,11 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
     }
 
     /**
-     * 上传本地下载目录中的同集 .nfo、season.nfo 与 tvshow.nfo 到目标目录。
+     * 上传同集 .nfo、season.nfo 到 Season 目录，tvshow.nfo 到剧目根目录。
      * tvshow.nfo 刮削在季目录的父目录；剧场版的电影 .nfo 与视频同目录，一并上传。
      */
-    private void uploadNfoFiles(OpenListConfig connection, String localPath, String target,
-                                boolean ova, Map<String, Long> cloudSizes) {
+    private void uploadNfoFiles(OpenListConfig connection, String localPath, String target, String showTarget,
+                                boolean ova, Map<String, Long> cloudSizes, Map<String, Long> showCloudSizes) {
         Map<String, File> nfoFiles = new LinkedHashMap<>();
 
         for (File file : FileUtils.listFileList(localPath)) {
@@ -524,12 +541,16 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
         for (Map.Entry<String, File> entry : nfoFiles.entrySet()) {
             String filename = entry.getKey();
             File file = entry.getValue();
+            // tvshow.nfo 是剧目级，传剧目根目录；同集/season.nfo 留 Season 目录
+            boolean showLevel = !ova && "tvshow.nfo".equalsIgnoreCase(filename);
+            String dest = showLevel ? showTarget : target;
+            Map<String, Long> sizes = showLevel ? showCloudSizes : cloudSizes;
             try {
-                if (alreadyUploaded(cloudSizes, filename, file.length())) {
+                if (alreadyUploaded(sizes, filename, file.length())) {
                     continue;
                 }
-                log.info("NFO 上传: {} => {}/{}", file, target, filename);
-                uploadFileAs(connection, file, target, filename);
+                log.info("NFO 上传: {} => {}/{}", file, dest, filename);
+                uploadFileAs(connection, file, dest, filename);
             } catch (Exception e) {
                 log.error("OpenList 上传 NFO 失败 {}: {}", file, e.getMessage(), e);
             }
