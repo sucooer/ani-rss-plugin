@@ -1,22 +1,94 @@
 name: build
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'ani-rss-plugin-*/**'
+      - 'pom.xml'
+      - 'plugins.json'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: auto-release-main
+  cancel-in-progress: false
+
 jobs:
   build:
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Set up JDK 25
         uses: actions/setup-java@v5
         with:
           java-version: '25'
-          distribution: 'temurin'
+          distribution: temurin
           cache: maven
+      - name: Bump plugin versions
+        id: bump
+        run: |
+          python3 - <<'PY'
+          import glob
+          import json
+          import os
+          import re
+
+          def parse_ver(value):
+              m = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)', value)
+              if not m:
+                  raise SystemExit(f'invalid plugin version: {value}')
+              return tuple(int(x) for x in m.groups())
+
+          modules = []
+          for pom in sorted(glob.glob('ani-rss-plugin-*/pom.xml')):
+              with open(pom, encoding='utf-8') as f:
+                  content = f.read()
+              m = re.search(r'<plugin\.version>\s*([^<]+?)\s*</plugin\.version>', content)
+              if not m:
+                  continue
+              no_parent = re.sub(r'<parent>.*?</parent>', '', content, flags=re.S)
+              artifact_match = re.search(r'<artifactId>\s*([^<]+?)\s*</artifactId>', no_parent)
+              if not artifact_match:
+                  raise SystemExit(f'missing artifactId in {pom}')
+              modules.append((pom, artifact_match.group(1), m.group(1), content))
+
+          if not modules:
+              raise SystemExit('no plugin module found')
+
+          current = max(parse_ver(version) for _, _, version, _ in modules)
+          new_version = f'{current[0]}.{current[1]}.{current[2] + 1}'
+          print(f'bump versions -> {new_version}')
+
+          for pom, artifact, old_version, content in modules:
+              updated = re.sub(
+                  r'(<plugin\.version>\s*)[^<]+?(\s*</plugin\.version>)',
+                  lambda m: f'{m.group(1)}{new_version}{m.group(2)}',
+                  content
+              )
+              with open(pom, 'w', encoding='utf-8') as f:
+                  f.write(updated)
+              print(f'{pom}: {old_version} -> {new_version}')
+
+          if os.path.exists('plugins.json'):
+              with open('plugins.json', encoding='utf-8') as f:
+                  data = json.load(f)
+              filenames = {artifact + '.jar' for _, artifact, _, _ in modules}
+              for plugin in data.get('plugins', []):
+                  if plugin.get('filename') in filenames:
+                      plugin['version'] = new_version
+              with open('plugins.json', 'w', encoding='utf-8') as f:
+                  json.dump(data, f, ensure_ascii=False, indent=2)
+                  f.write('\n')
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write(f'version={new_version}\n')
+          PY
       - name: Build
         run: |
           ani_rss_version=$(mvn help:evaluate -Dexpression=ani-rss.version -q -DforceStdout)
@@ -26,6 +98,27 @@ jobs:
           rm -rf _ani-rss
 
           mvn -B clean package
+      - name: Commit version bump and tag
+        env:
+          NEW_VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add 'ani-rss-plugin-*/pom.xml' plugins.json
+          if git diff --cached --quiet; then
+            echo "no version changes to commit"
+          else
+            git commit -m "chore(release): v$NEW_VERSION [skip ci]"
+          fi
+
+          git push origin HEAD:main
+
+          if git ls-remote --exit-code --tags origin "refs/tags/v$NEW_VERSION" >/dev/null 2>&1; then
+            echo "remote tag v$NEW_VERSION already exists"
+          else
+            git tag "v$NEW_VERSION"
+            git push origin "refs/tags/v$NEW_VERSION"
+          fi
       - name: Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

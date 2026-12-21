@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>ani.rss</groupId>
+        <artifactId>ani-rss-plugin</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <properties>
+        <plugin.version>1.0.1</plugin.version>
+        <minVersion>4.1.1</minVersion>
+    </properties>
+
+    <artifactId>ani-rss-plugin-passkey-login</artifactId>
+
+    <build>
+        <resources>
+            <!-- 仅 plugin.json 需要变量过滤，其余前端资源必须保持原样 -->
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>plugin.json</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>plugin.json</exclude>
+                </excludes>
+            </resource>
+        </resources>
+    </build>
+
+</project>

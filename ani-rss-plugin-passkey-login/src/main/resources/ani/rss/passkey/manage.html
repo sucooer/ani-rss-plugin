@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>通行密钥管理 · ANI-RSS</title>
+    <link rel="icon" href="/favicon.ico">
+    <style>
+        :root {
+            color-scheme: light dark;
+            --bg: #f4f6fb;
+            --card: #ffffff;
+            --card-2: #f8fafc;
+            --text: #1f2430;
+            --muted: #6b7280;
+            --border: #e5e7eb;
+            --primary: #409eff;
+            --primary-hover: #337ecc;
+            --danger: #f56c6c;
+            --ok: #67c23a;
+            --input: #ffffff;
+            --shadow: 0 12px 34px rgba(15, 23, 42, .08);
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #12151a;
+                --card: #1b1f26;
+                --card-2: #20252e;
+                --text: #e8eaf0;
+                --muted: #98a2b3;
+                --border: #2b323d;
+                --input: #141920;
+                --shadow: 0 14px 38px rgba(0, 0, 0, .35);
+            }
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: radial-gradient(900px circle at 50% -200px, color-mix(in srgb, var(--primary) 16%, transparent), transparent 65%), var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            line-height: 1.6;
+        }
+
+        .wrap {
+            max-width: 880px;
+            margin: 0 auto;
+            padding: 28px 18px 48px;
+        }
+
+        .top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo {
+            width: 46px;
+            height: 46px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            background: color-mix(in srgb, var(--primary) 18%, var(--card));
+            border: 1px solid var(--border);
+        }
+
+        h1 {
+            font-size: 20px;
+            margin: 0;
+        }
+
+        h2 {
+            font-size: 16px;
+            margin: 0 0 6px;
+        }
+
+        .sub, .muted, .hint {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .sub {
+            margin: 0;
+        }
+
+        .hint {
+            margin: 6px 0 0;
+            line-height: 1.55;
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: var(--shadow);
+            margin-bottom: 16px;
+        }
+
+        .card-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 9px 16px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--card-2);
+            color: var(--text);
+            font-size: 14px;
+            cursor: pointer;
+            text-decoration: none;
+            transition: background .15s, border-color .15s, opacity .15s;
+            white-space: nowrap;
+        }
+
+        .btn:hover {
+            border-color: var(--primary);
+        }
+
+        .btn:disabled {
+            opacity: .6;
+            cursor: not-allowed;
+        }
+
+        .btn.primary {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #fff;
+        }
+
+        .btn.primary:hover {
+            background: var(--primary-hover);
+        }
+
+        .btn.danger {
+            color: var(--danger);
+        }
+
+        .btn.danger:hover {
+            border-color: var(--danger);
+        }
+
+        .btn.small {
+            padding: 5px 10px;
+            font-size: 12px;
+            border-radius: 8px;
+        }
+
+        .input {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--input);
+            color: var(--text);
+            font-size: 14px;
+            outline: none;
+        }
+
+        .input:focus {
+            border-color: var(--primary);
+        }
+
+        .alert {
+            padding: 11px 14px;
+            border-radius: 12px;
+            margin-bottom: 14px;
+            font-size: 14px;
+            border: 1px solid var(--border);
+            background: var(--card-2);
+        }
+
+        .alert.error {
+            color: var(--danger);
+            border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+            background: color-mix(in srgb, var(--danger) 12%, var(--card));
+        }
+
+        .alert.success {
+            color: var(--ok);
+            border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+            background: color-mix(in srgb, var(--ok) 12%, var(--card));
+        }
+
+        .list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 14px;
+        }
+
+        .cred {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 13px 14px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            background: var(--card-2);
+        }
+
+        .cred-title {
+            font-weight: 600;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .cred-meta {
+            color: var(--muted);
+            font-size: 12px;
+            margin-top: 4px;
+            word-break: break-word;
+        }
+
+        .cred-actions {
+            display: flex;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .tags {
+            display: inline-flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .tag {
+            font-size: 11px;
+            padding: 1px 8px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            color: var(--muted);
+            font-weight: 400;
+        }
+
+        .tag.ok {
+            color: var(--ok);
+            border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+        }
+
+        .empty {
+            padding: 18px;
+            text-align: center;
+            color: var(--muted);
+            border: 1px dashed var(--border);
+            border-radius: 12px;
+            font-size: 14px;
+        }
+
+        .add-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 14px;
+        }
+
+        .add-row .input {
+            flex: 1;
+        }
+
+        .switch-line {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .switch-line input {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--primary);
+        }
+
+        .field-row {
+            margin-bottom: 12px;
+        }
+
+        .grid2 {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .field label {
+            display: block;
+            font-size: 13px;
+            margin-bottom: 5px;
+            color: var(--muted);
+        }
+
+        .field.full {
+            grid-column: 1 / -1;
+        }
+
+        .settings-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-top: 14px;
+            flex-wrap: wrap;
+        }
+
+        .tips ul {
+            margin: 8px 0 0;
+            padding-left: 20px;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .tips li {
+            margin: 5px 0;
+        }
+
+        code {
+            padding: 1px 5px;
+            border-radius: 5px;
+            background: var(--card-2);
+            border: 1px solid var(--border);
+            font-size: 12px;
+        }
+
+        footer {
+            text-align: center;
+            color: var(--muted);
+            font-size: 12px;
+            margin-top: 18px;
+        }
+
+        @media (max-width: 640px) {
+            .grid2 {
+                grid-template-columns: 1fr;
+            }
+
+            .cred {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .cred-actions {
+                width: 100%;
+                justify-content: flex-end;
+            }
+
+            .top {
+                flex-wrap: wrap;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <div class="brand">
+            <div class="logo" aria-hidden="true">🔑</div>
+            <div>
+                <h1>通行密钥管理</h1>
+                <p class="sub">ANI-RSS · WebAuthn / Passkey 登录</p>
+            </div>
+        </div>
+        <a class="btn" href="/">返回 ANI-RSS</a>
+    </header>
+
+    <div id="alert" class="alert" hidden></div>
+
+    <section id="loginSection" class="card" hidden>
+        <h2>需要登录 ANI-RSS</h2>
+        <p class="muted">管理通行密钥前需要先登录账号。你可以前往 ANI-RSS 使用账号密码登录后回到本页，或直接使用已注册的通行密钥登录。</p>
+        <div class="row" style="margin-top:14px">
+            <a class="btn primary" href="/">前往 ANI-RSS 登录</a>
+            <button class="btn" id="loginPasskeyBtn" type="button">使用通行密钥登录</button>
+        </div>
+    </section>
+
+    <main id="app" hidden>
+        <section class="card">
+            <div class="card-head">
+                <div>
+                    <h2>已注册的通行密钥</h2>
+                    <p class="muted" style="margin:0">通行密钥保存在当前 ANI-RSS 实例中，登录时无需输入密码。</p>
+                </div>
+                <button class="btn" id="refreshBtn" type="button">刷新</button>
+            </div>
+            <div id="credList" class="list"></div>
+            <div class="add-row">
+                <input id="newLabel" class="input" maxlength="48" placeholder="名称，如：我的笔记本 / 手机（可选）" autocomplete="off">
+                <button id="addBtn" class="btn primary" type="button">添加通行密钥</button>
+            </div>
+            <p class="hint" id="supportHint"></p>
+        </section>
+
+        <section class="card">
+            <h2>设置</h2>
+            <div class="field-row">
+                <label class="switch-line"><input type="checkbox" id="setEnabled"><span>允许使用通行密钥登录</span></label>
+            </div>
+            <div class="grid2">
+                <div class="field">
+                    <label for="setRpId">依赖方 ID（RP ID，可选）</label>
+                    <input id="setRpId" class="input" autocomplete="off" placeholder="留空自动推导">
+                    <p class="hint">通行密钥绑定的域名（如 ani.example.com）。留空时按当前访问域名自动推导。</p>
+                </div>
+                <div class="field">
+                    <label for="setOrigin">来源 Origin（可选）</label>
+                    <input id="setOrigin" class="input" autocomplete="off" placeholder="留空自动推导">
+                    <p class="hint">反向代理导致访问地址与后端不一致时填写，如 https://ani.example.com</p>
+                </div>
+                <div class="field full">
+                    <label for="setRpName">依赖方显示名称</label>
+                    <input id="setRpName" class="input" maxlength="64" autocomplete="off" placeholder="ANI-RSS">
+                </div>
+            </div>
+            <div class="settings-actions">
+                <button id="saveSettingsBtn" class="btn primary" type="button">保存设置</button>
+                <span id="currentRp" class="hint"></span>
+            </div>
+        </section>
+
+        <section class="card tips">
+            <h2>使用说明</h2>
+            <ul>
+                <li>浏览器仅在 <b>HTTPS</b> 或 <b>http://localhost</b> 下允许创建与使用通行密钥，通过局域网 IP + HTTP 访问时无法使用。</li>
+                <li>注册通行密钥后，ANI-RSS 登录页会出现「使用通行密钥登录」按钮；也可以在 ANI-RSS 的 设置 → 安全 页面中直接管理通行密钥（本页仍可作为独立管理页使用）。</li>
+                <li>使用 <b>Bitwarden</b> 等第三方密码管理器时，建议先点开并解锁浏览器扩展，再点击「添加通行密钥」；若浏览器返回「Something went wrong.」，通常是扩展未弹出或未响应，可再重试一次。</li>
+                <li>若使用反向代理（Nginx / Caddy 等），请确保传递 <code>Host</code> 与 <code>X-Forwarded-Proto</code>；若仍提示来源不匹配，请在上方手动填写 Origin。</li>
+                <li>账号密码登录始终可用，删除全部通行密钥不会影响密码登录。</li>
+            </ul>
+        </section>
+    </main>
+
+    <footer>ANI-RSS 通行密钥登录插件</footer>
+</div>
+
+<script>
+    (function () {
+        'use strict';
+
+        var BASE = '/api/passkey';
+        var API = BASE + '/api';
+        var state = {
+            token: '',
+            credentials: [],
+            settings: null
+        };
+        var alertTimer = null;
+
+        function $(id) {
+            return document.getElementById(id);
+        }
+
+        function esc(value) {
+            return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+                return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch];
+            });
+        }
+
+        function pad2(n) {
+            return n < 10 ? '0' + n : '' + n;
+        }
+
+        function fmtTime(ms) {
+            if (!ms) {
+                return '从未';
+            }
+            var d = new Date(Number(ms));
+            if (isNaN(d.getTime())) {
+                return '未知';
+            }
+            return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate())
+                + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+        }
+
+        function b64urlToBuf(value) {
+            var s = String(value).replace(/-/g, '+').replace(/_/g, '/');
+            while (s.length % 4) {
+                s += '=';
+            }
+            var bin = atob(s);
+            var bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) {
+                bytes[i] = bin.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        function bufToB64url(buf) {
+            var bytes = new Uint8Array(buf);
+            var bin = '';
+            for (var i = 0; i < bytes.length; i += 0x8000) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            }
+            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function webauthnSupported() {
+            return !!(window.isSecureContext && window.PublicKeyCredential && navigator.credentials
+                && typeof navigator.credentials.create === 'function'
+                && typeof navigator.credentials.get === 'function');
+        }
+
+        function sleep(ms) {
+            return new Promise(function (resolve) {
+                setTimeout(resolve, ms);
+            });
+        }
+
+        /**
+         * Chromium 在通行密钥提供程序（如 Bitwarden 扩展）未弹出或未响应时，
+         * 会返回 UnknownError / "Something went wrong."，可自动重试一次。
+         */
+        function isTransientCredentialError(err) {
+            if (!err) {
+                return false;
+            }
+            if (err.name === 'UnknownError' || err.name === 'NotReadableError') {
+                return true;
+            }
+            return /something went wrong/i.test(String(err.message || ''));
+        }
+
+        function isPendingRequestError(err) {
+            return !!(err && /already pending/i.test(String(err.message || '')));
+        }
+
+        function showAlert(message, isError, autoHide) {
+            var box = $('alert');
+            if (!box) {
+                return;
+            }
+            if (alertTimer) {
+                clearTimeout(alertTimer);
+                alertTimer = null;
+            }
+            if (!message) {
+                box.hidden = true;
+                box.textContent = '';
+                return;
+            }
+            box.hidden = false;
+            box.textContent = message;
+            box.className = 'alert ' + (isError ? 'error' : 'success');
+            if (autoHide !== false) {
+                alertTimer = setTimeout(function () {
+                    box.hidden = true;
+                }, isError ? 5200 : 2800);
+            }
+        }
+
+        function request(path, method, body, auth) {
+            var headers = {};
+            if (auth && state.token) {
+                headers['Authorization'] = state.token;
+            }
+            if (body !== undefined) {
+                headers['Content-Type'] = 'application/json';
+            }
+            return fetch(API + path, {
+                method: method,
+                headers: headers,
+                body: body === undefined ? undefined : JSON.stringify(body),
+                cache: 'no-store'
+            })
+                .then(function (res) {
+                    return res.json().catch(function () {
+                        return {code: res.status, message: '响应解析失败（HTTP ' + res.status + '）'};
+                    });
+                })
+                .then(function (json) {
+                    if (!json || json.code !== 200) {
+                        var err = new Error((json && json.message) || '请求失败');
+                        err.code = json && json.code;
+                        throw err;
+                    }
+                    return json.data;
+                });
+        }
+
+        function showLogin(message) {
+            $('app').hidden = true;
+            $('loginSection').hidden = false;
+            var btn = $('loginPasskeyBtn');
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = '使用通行密钥登录';
+            }
+            if (message) {
+                showAlert(message, true);
+            }
+        }
+
+        function showApp() {
+            $('loginSection').hidden = true;
+            $('app').hidden = false;
+            var supported = webauthnSupported();
+            var hint = $('supportHint');
+            if (!supported) {
+                hint.textContent = '当前环境不支持通行密钥：请使用 HTTPS（或 http://localhost）访问，并使用支持 WebAuthn 的现代浏览器。';
+                hint.style.color = 'var(--danger)';
+                $('addBtn').disabled = true;
+            } else {
+                hint.textContent = '点击「添加通行密钥」后，按浏览器提示使用系统生物识别、PIN 码、安全密钥或 Bitwarden 等密码管理器完成注册。使用 Bitwarden 时建议先点开并解锁扩展；若浏览器提示 Something went wrong.，可再重试一次。';
+                hint.style.color = '';
+                $('addBtn').disabled = false;
+            }
+        }
+
+        function findCredential(id) {
+            for (var i = 0; i < state.credentials.length; i++) {
+                if (state.credentials[i].id === id) {
+                    return state.credentials[i];
+                }
+            }
+            return null;
+        }
+
+        function renderCredentials() {
+            var box = $('credList');
+            if (!state.credentials.length) {
+                box.innerHTML = '<div class="empty">还没有注册通行密钥，点击下方按钮添加。</div>';
+                return;
+            }
+            box.innerHTML = state.credentials.map(function (c) {
+                var tags = [];
+                if (c.backupEligible) {
+                    tags.push(c.backupState ? '<span class="tag ok">已同步备份</span>' : '<span class="tag">可备份</span>');
+                } else {
+                    tags.push('<span class="tag">仅本设备</span>');
+                }
+                if (c.uvInitialized) {
+                    tags.push('<span class="tag ok">已验证用户</span>');
+                }
+                var transports = (c.transports || []).map(function (t) {
+                    return esc(t);
+                }).join(' / ');
+                var meta = '账号 ' + esc(c.username || '-')
+                    + ' · 注册于 ' + fmtTime(c.createdAt)
+                    + ' · 最近使用 ' + fmtTime(c.lastUsedAt);
+                if (transports) {
+                    meta += ' · 传输方式 ' + transports;
+                }
+                if (c.signCount) {
+                    meta += ' · 签名计数 ' + c.signCount;
+                }
+                return '<div class="cred" data-id="' + esc(c.id) + '">'
+                    + '<div class="cred-main">'
+                    + '<div class="cred-title">' + esc(c.label) + '<span class="tags">' + tags.join('') + '</span></div>'
+                    + '<div class="cred-meta">' + meta + '</div>'
+                    + '</div>'
+                    + '<div class="cred-actions">'
+                    + '<button class="btn small" type="button" data-action="rename">重命名</button>'
+                    + '<button class="btn small danger" type="button" data-action="delete">删除</button>'
+                    + '</div>'
+                    + '</div>';
+            }).join('');
+        }
+
+        function loadCredentials() {
+            return request('/credentials', 'GET', undefined, true).then(function (list) {
+                state.credentials = list || [];
+                renderCredentials();
+            });
+        }
+
+        function renderSettings() {
+            var s = state.settings;
+            if (!s) {
+                return;
+            }
+            $('setEnabled').checked = !!s.enabled;
+            $('setRpId').value = s.rpId || '';
+            $('setOrigin').value = s.origin || '';
+            $('setRpName').value = s.rpName || '';
+            $('setRpId').placeholder = '留空自动：' + (s.currentRpId || '');
+            $('setOrigin').placeholder = '留空自动：' + (s.currentOrigin || '');
+            $('currentRp').textContent = '当前生效：RP ID ' + (s.rpId || s.currentRpId || '-')
+                + ' · Origin ' + (s.origin || s.currentOrigin || '-');
+        }
+
+        function buildCreatePublicKey(opt) {
+            return {
+                challenge: b64urlToBuf(opt.challenge),
+                rp: {id: opt.rp.id, name: opt.rp.name},
+                user: {
+                    id: b64urlToBuf(opt.user.id),
+                    name: opt.user.name,
+                    displayName: opt.user.displayName
+                },
+                pubKeyCredParams: opt.pubKeyCredParams,
+                timeout: opt.timeout,
+                attestation: opt.attestation,
+                authenticatorSelection: opt.authenticatorSelection,
+                excludeCredentials: (opt.excludeCredentials || []).map(function (c) {
+                    return {type: c.type || 'public-key', id: b64urlToBuf(c.id), transports: c.transports};
+                })
+            };
+        }
+
+        function registerOnce(label) {
+            return request('/register/options', 'POST', {name: label}, true)
+                .then(function (opt) {
+                    return navigator.credentials.create({publicKey: buildCreatePublicKey(opt)}).then(function (cred) {
+                        if (!cred) {
+                            throw new Error('未创建通行密钥');
+                        }
+                        var r = cred.response;
+                        var payload = {
+                            name: label,
+                            id: cred.id,
+                            rawId: bufToB64url(cred.rawId),
+                            type: cred.type,
+                            authenticatorAttachment: cred.authenticatorAttachment || undefined,
+                            response: {
+                                clientDataJSON: bufToB64url(r.clientDataJSON),
+                                attestationObject: bufToB64url(r.attestationObject),
+                                transports: typeof r.getTransports === 'function' ? r.getTransports() : undefined
+                            }
+                        };
+                        return request('/register/verify', 'POST', payload, true);
+                    });
+                });
+        }
+
+        function addCredential() {
+            if (!webauthnSupported()) {
+                showAlert('当前环境不支持通行密钥：需要 HTTPS 或 localhost 访问', true);
+                return;
+            }
+            var label = $('newLabel').value.trim();
+            var btn = $('addBtn');
+            btn.disabled = true;
+            btn.textContent = '等待验证...';
+            showAlert('');
+
+            var attempt = 0;
+            function run() {
+                attempt++;
+                return registerOnce(label).catch(function (err) {
+                    if (attempt === 1 && isTransientCredentialError(err)) {
+                        showAlert('浏览器或密码管理器扩展未响应，正在自动重试一次…', false, false);
+                        return sleep(500).then(run);
+                    }
+                    throw err;
+                });
+            }
+
+            run()
+                .then(function (cred) {
+                    $('newLabel').value = '';
+                    showAlert('通行密钥添加成功' + (cred && cred.label ? '：' + cred.label : '') + '，下次登录即可使用', false);
+                    return loadCredentials();
+                })
+                .catch(function (err) {
+                    if (err && err.code === 403) {
+                        showLogin('登录已失效，请重新登录 ANI-RSS');
+                        return;
+                    }
+                    if (isTransientCredentialError(err)) {
+                        showAlert('浏览器返回「Something went wrong.」：通常是 Bitwarden 等密码管理器扩展未弹出或未解锁。请点开扩展图标解锁后再点击「添加通行密钥」重试', true);
+                    } else if (isPendingRequestError(err)) {
+                        showAlert('上一次通行密钥请求仍在等待浏览器响应，请先取消浏览器/扩展弹窗，稍候再试', true);
+                    } else if (err && err.name === 'NotAllowedError') {
+                        showAlert('已取消创建，或当前没有可用的通行密钥提供程序；使用 Bitwarden 时请先点开并解锁扩展后重试', true);
+                    } else if (err && err.name === 'InvalidStateError') {
+                        showAlert('该设备上已注册过通行密钥，请使用其他设备或先移除旧凭据', true);
+                    } else {
+                        showAlert((err && err.message) || String(err), true);
+                    }
+                })
+                .then(function () {
+                    btn.disabled = !webauthnSupported();
+                    btn.textContent = '添加通行密钥';
+                });
+        }
+
+        function renameCredential(cred) {
+            var next = window.prompt('输入新的通行密钥名称（最多 48 个字符）', cred.label || '');
+            if (next === null) {
+                return;
+            }
+            next = next.trim();
+            if (!next) {
+                showAlert('名称不能为空', true);
+                return;
+            }
+            request('/credentials/rename', 'POST', {id: cred.id, label: next}, true)
+                .then(function () {
+                    showAlert('已重命名', false, false);
+                    return loadCredentials();
+                })
+                .catch(function (err) {
+                    if (err && err.code === 403) {
+                        showLogin('登录已失效，请重新登录 ANI-RSS');
+                    } else {
+                        showAlert((err && err.message) || String(err), true);
+                    }
+                });
+        }
+
+        function deleteCredential(cred) {
+            if (!window.confirm('确定删除通行密钥「' + (cred.label || '') + '」吗？删除后该设备将无法再用它登录。')) {
+                return;
+            }
+            request('/credentials/delete', 'POST', {id: cred.id}, true)
+                .then(function () {
+                    showAlert('已删除通行密钥', false, false);
+                    return loadCredentials();
+                })
+                .catch(function (err) {
+                    if (err && err.code === 403) {
+                        showLogin('登录已失效，请重新登录 ANI-RSS');
+                    } else {
+                        showAlert((err && err.message) || String(err), true);
+                    }
+                });
+        }
+
+        function saveSettings() {
+            var btn = $('saveSettingsBtn');
+            btn.disabled = true;
+            request('/settings', 'POST', {
+                enabled: $('setEnabled').checked,
+                rpId: $('setRpId').value.trim(),
+                origin: $('setOrigin').value.trim(),
+                rpName: $('setRpName').value.trim()
+            }, true)
+                .then(function (settings) {
+                    state.settings = settings;
+                    renderSettings();
+                    showAlert('设置已保存', false);
+                })
+                .catch(function (err) {
+                    if (err && err.code === 403) {
+                        showLogin('登录已失效，请重新登录 ANI-RSS');
+                    } else {
+                        showAlert((err && err.message) || String(err), true);
+                    }
+                })
+                .then(function () {
+                    btn.disabled = false;
+                });
+        }
+
+        function loginWithPasskey() {
+            if (!webauthnSupported()) {
+                showAlert('当前环境不支持通行密钥：需要 HTTPS 或 localhost 访问', true);
+                return;
+            }
+            var btn = $('loginPasskeyBtn');
+            btn.disabled = true;
+            btn.textContent = '等待验证...';
+            showAlert('');
+            request('/login/options', 'POST', {}, false)
+                .then(function (pk) {
+                    var publicKey = {
+                        challenge: b64urlToBuf(pk.challenge),
+                        rpId: pk.rpId,
+                        timeout: pk.timeout || 120000,
+                        userVerification: pk.userVerification || 'preferred',
+                        allowCredentials: (pk.allowCredentials || []).map(function (c) {
+                            return {type: c.type || 'public-key', id: b64urlToBuf(c.id), transports: c.transports};
+                        })
+                    };
+                    return navigator.credentials.get({publicKey: publicKey});
+                })
+                .then(function (cred) {
+                    if (!cred) {
+                        throw new Error('未获取到通行密钥凭据');
+                    }
+                    var r = cred.response;
+                    var payload = {
+                        id: cred.id,
+                        rawId: bufToB64url(cred.rawId),
+                        type: cred.type,
+                        response: {
+                            clientDataJSON: bufToB64url(r.clientDataJSON),
+                            authenticatorData: bufToB64url(r.authenticatorData),
+                            signature: bufToB64url(r.signature),
+                            userHandle: r.userHandle ? bufToB64url(r.userHandle) : undefined
+                        }
+                    };
+                    return request('/login/verify', 'POST', payload, false);
+                })
+                .then(function (data) {
+                    localStorage.setItem('authorization', data.token);
+                    location.reload();
+                })
+                .catch(function (err) {
+                    if (isTransientCredentialError(err)) {
+                        showAlert('浏览器或密码管理器扩展未响应（Something went wrong.），请点开并解锁 Bitwarden 等扩展后重试', true);
+                    } else if (isPendingRequestError(err)) {
+                        showAlert('上一次通行密钥请求仍在等待浏览器响应，请先取消浏览器/扩展弹窗后再试', true);
+                    } else if (err && err.name === 'NotAllowedError') {
+                        showAlert('已取消通行密钥验证，或当前设备没有可用的通行密钥', true);
+                    } else if (err && err.name === 'InvalidStateError') {
+                        showAlert('未找到可用的通行密钥', true);
+                    } else {
+                        showAlert((err && err.message) || String(err), true);
+                    }
+                    btn.disabled = false;
+                    btn.textContent = '使用通行密钥登录';
+                });
+        }
+
+        function bindEvents() {
+            $('refreshBtn').addEventListener('click', function () {
+                var btn = $('refreshBtn');
+                btn.disabled = true;
+                loadCredentials()
+                    .catch(function (err) {
+                        if (err && err.code === 403) {
+                            showLogin('登录已失效，请重新登录 ANI-RSS');
+                        } else {
+                            showAlert((err && err.message) || String(err), true);
+                        }
+                    })
+                    .then(function () {
+                        btn.disabled = false;
+                    });
+            });
+            $('addBtn').addEventListener('click', addCredential);
+            $('saveSettingsBtn').addEventListener('click', saveSettings);
+            $('loginPasskeyBtn').addEventListener('click', loginWithPasskey);
+            $('credList').addEventListener('click', function (ev) {
+                var target = ev.target;
+                var btn = target && target.closest ? target.closest('button[data-action]') : null;
+                if (!btn) {
+                    return;
+                }
+                var row = btn.closest('.cred');
+                var id = row && row.getAttribute('data-id');
+                var cred = id && findCredential(id);
+                if (!cred) {
+                    return;
+                }
+                if (btn.getAttribute('data-action') === 'rename') {
+                    renameCredential(cred);
+                } else if (btn.getAttribute('data-action') === 'delete') {
+                    deleteCredential(cred);
+                }
+            });
+        }
+
+        function boot() {
+            bindEvents();
+            state.token = localStorage.getItem('authorization') || '';
+            if (!state.token) {
+                showLogin('');
+                return;
+            }
+            request('/credentials', 'GET', undefined, true)
+                .then(function (list) {
+                    state.credentials = list || [];
+                    showApp();
+                    renderCredentials();
+                    return request('/settings', 'GET', undefined, true);
+                })
+                .then(function (settings) {
+                    state.settings = settings;
+                    renderSettings();
+                })
+                .catch(function (err) {
+                    if (err && err.code === 403) {
+                        showLogin('登录已失效，请重新登录 ANI-RSS');
+                    } else {
+                        showApp();
+                        renderCredentials();
+                        showAlert((err && err.message) || String(err), true);
+                    }
+                });
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', boot, {once: true});
+        } else {
+            boot();
+        }
+    })();
+</script>
+</body>
+</html>
