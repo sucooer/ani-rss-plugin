@@ -5,6 +5,9 @@ import ani.rss.commons.GsonStatic;
 import ani.rss.entity.web.Result;
 import ani.rss.entity.web.ResultCode;
 import ani.rss.exception.ResultException;
+import ani.rss.service.PluginService;
+import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.core.io.Resource;
 import ani.rss.util.other.ConfigUtil;
 import cn.hutool.core.util.StrUtil;
 import com.google.gson.JsonElement;
@@ -18,6 +21,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 通行密钥 HTTP 接口与页面，由 {@link PasskeyBootstrap} 在运行期动态注册到 Spring MVC
@@ -39,6 +44,44 @@ public class PasskeyEndpoints {
 
     public void managePage(HttpServletRequest req, HttpServletResponse resp) {
         write(resp, 200, HTML, resource("manage.html"));
+    }
+
+    /**
+     * 拦截首页（官方或第三方 WebUI 的 index.html），在 </body> 前注入 bootstrap.js。
+     * 资源查找顺序与主程序 WebMvcConfig 一致：WebUI 插件资源优先，内置前端兜底。
+     */
+    public void indexPage(HttpServletRequest req, HttpServletResponse resp) {
+        List<String> locations = new ArrayList<>();
+        try {
+            locations.addAll(PluginService.listWebUIResourceLocations());
+        } catch (Exception e) {
+            log.debug("获取 WebUI 资源位置失败: {}", e.getMessage());
+        }
+        locations.add("classpath:/META-INF/resources/");
+        DefaultResourceLoader loader = new DefaultResourceLoader();
+        for (String location : locations) {
+            try {
+                Resource resource = loader.getResource(location + "index.html");
+                if (!resource.exists() || !resource.isReadable()) {
+                    continue;
+                }
+                String html;
+                try (InputStream in = resource.getInputStream()) {
+                    html = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                }
+                if (!html.contains("/api/passkey/bootstrap.js")) {
+                    String tag = "<script src=\"/api/passkey/bootstrap.js?v=" + pluginVersion() + "\" async></script>";
+                    int bodyEnd = html.toLowerCase().lastIndexOf("</body>");
+                    html = bodyEnd >= 0 ? html.substring(0, bodyEnd) + tag + html.substring(bodyEnd)
+                            : html + tag;
+                }
+                write(resp, 200, HTML, html);
+                return;
+            } catch (Exception e) {
+                log.debug("读取 index.html 失败 {}: {}", location, e.getMessage());
+            }
+        }
+        write(resp, 404, HTML, "index.html not found");
     }
 
     /**

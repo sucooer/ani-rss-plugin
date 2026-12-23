@@ -36,6 +36,8 @@ public final class PasskeyBootstrap {
         PasskeyEndpoints endpoints = new PasskeyEndpoints();
 
         register(mapping, endpoints, new String[]{BASE + "/bootstrap.js"}, RequestMethod.GET, "bootstrapJs");
+        // 拦截首页注入 bootstrap，第三方 WebUI 不加载 custom.js 时也能获得通行密钥入口
+        register(mapping, endpoints, new String[]{"/", "/index.html"}, RequestMethod.GET, "indexPage");
         register(mapping, endpoints, new String[]{BASE, BASE + "/"}, RequestMethod.GET, "managePage");
 
         register(mapping, endpoints, new String[]{BASE + "/api/status"}, RequestMethod.GET, "status");

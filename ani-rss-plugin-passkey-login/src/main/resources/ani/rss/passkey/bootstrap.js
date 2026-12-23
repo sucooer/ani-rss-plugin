@@ -218,9 +218,7 @@
         }
         localStorage.setItem('authorization', json.data.token);
         toast('登录成功，正在进入 ANI-RSS...', 'success');
-        setTimeout(function () {
-          location.reload();
-        }, 300);
+        setTimeout(goHome, 300);
       })
       .catch(function (err) {
         if (isTransientCredentialError(err)) {
@@ -240,9 +238,72 @@
       });
   }
 
+  function goHome() {
+    // 第三方 WebUI（如 acg）的 /login 是公开路由，已登录 reload 仍停在登录页，
+    // 必须显式跳回首页；官方 UI 跳首页同样成立。
+    if (location.pathname === '/' && !/login/i.test(location.hash || '')) {
+      location.reload();
+    } else {
+      location.replace('/');
+    }
+  }
+
+  function findLoginTarget(ignoreToken) {
+    var official = document.querySelector('#login-page .login-form');
+    if (official) {
+      return {container: official, anchor: null};
+    }
+    // 第三方 WebUI 通用兜底：未登录时找密码框所在表单/容器
+    if (!ignoreToken && currentAuthToken()) {
+      return null;
+    }
+    var passwords = document.querySelectorAll('input[type="password"]');
+    for (var i = 0; i < passwords.length; i++) {
+      var pwd = passwords[i];
+      if (pwd.offsetParent === null && pwd.getClientRects().length === 0) {
+        continue;
+      }
+      if ((pwd.getAttribute('autocomplete') || '') === 'new-password') {
+        continue;
+      }
+      var node = pwd;
+      for (var depth = 0; depth < 8 && node && node !== document.body; depth++) {
+        node = node.parentElement;
+        if (!node) {
+          break;
+        }
+        var buttons = node.querySelectorAll('button, [role="button"], input[type="submit"]');
+        var loginBtn = null;
+        for (var j = 0; j < buttons.length; j++) {
+          var text = (buttons[j].textContent || buttons[j].value || '').replace(/\s+/g, '');
+          if (/登录|登入|login|signin/i.test(text)) {
+            loginBtn = buttons[j];
+            break;
+          }
+        }
+        var hasUser = node.querySelector('input[type="text"], input:not([type]), input[autocomplete="username"]');
+        if (loginBtn && hasUser) {
+          return {container: node, anchor: loginBtn};
+        }
+        if (node.tagName === 'FORM' && hasUser) {
+          return {container: node, anchor: loginBtn};
+        }
+      }
+    }
+    return null;
+  }
+
   function injectLoginButton() {
-    var form = document.querySelector('#login-page .login-form');
-    if (!form || form.querySelector('.arpk-login-wrap') || loginInjecting) {
+    // 已有 token 却停在登录页（第三方 WebUI 不自动跳转）：直接进首页，
+    // 否则登录页既进不去、通行密钥按钮也因已有 token 不再出现。
+    if (currentAuthToken()
+        && (/\/login\/?$/.test(location.pathname) || /login/i.test(location.hash || ''))
+        && findLoginTarget(true)) {
+      goHome();
+      return;
+    }
+    var target = findLoginTarget();
+    if (!target || target.container.querySelector('.arpk-login-wrap') || loginInjecting) {
       return;
     }
     loginInjecting = true;
@@ -251,8 +312,8 @@
       if (!st || !st.enabled || !(Number(st.count) > 0)) {
         return;
       }
-      var currentForm = document.querySelector('#login-page .login-form');
-      if (!currentForm || currentForm.querySelector('.arpk-login-wrap')) {
+      var current = findLoginTarget();
+      if (!current || current.container.querySelector('.arpk-login-wrap')) {
         return;
       }
       var wrap = document.createElement('div');
@@ -261,13 +322,21 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'arpk-login-btn el-button el-button--default el-button--large';
-      btn.style.cssText = 'width:100%;height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:15px;border-radius:10px;cursor:pointer;';
+      btn.style.cssText = 'width:100%;height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:15px;border-radius:10px;cursor:pointer;background:transparent;color:inherit;border:1px solid rgba(128,128,128,.45);';
       btn.innerHTML = '<span aria-hidden="true" style="font-size:17px;line-height:1">🔑</span><span>使用通行密钥登录</span>';
       btn.addEventListener('click', function () {
         loginWithPasskey(btn);
       });
       wrap.appendChild(btn);
-      currentForm.appendChild(wrap);
+      if (current.anchor && current.anchor.parentNode
+          && current.container.contains(current.anchor)
+          && current.anchor.parentNode !== current.container) {
+        current.anchor.parentNode.insertAdjacentElement('afterend', wrap);
+      } else if (current.anchor && current.anchor.parentNode === current.container) {
+        current.anchor.insertAdjacentElement('afterend', wrap);
+      } else {
+        current.container.appendChild(wrap);
+      }
     });
   }
 
@@ -745,25 +814,127 @@
     };
   }
 
+  var SECURITY_MARKERS = ['登录有效时间', '禁止多端登录', '仅允许内网 IP 访问', '校验登录 IP',
+    '限制尝试次数', '启用 IP 白名单', '新密码'];
+  var lastGenericSecurityCheck = 0;
+
+  function isVisibleEl(el) {
+    return !!(el && el.getClientRects && el.getClientRects().length > 0);
+  }
+
+  function normalizedText(el) {
+    return ((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function findExactTextEl(text) {
+    var nodes = document.querySelectorAll('div, span, label, h1, h2, h3, h4, h5, h6, p, legend');
+    var best = null;
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (!isVisibleEl(el) || (el.closest && el.closest('#arpk-security-section'))) {
+        continue;
+      }
+      if (normalizedText(el) === text) {
+        // 取最深的匹配元素，避免命中外层容器
+        if (!best || best.contains(el)) {
+          best = el;
+        }
+      }
+    }
+    return best;
+  }
+
+  function markerCountIn(el) {
+    if (!el) {
+      return 0;
+    }
+    var text = el.textContent || '';
+    var count = 0;
+    for (var i = 0; i < SECURITY_MARKERS.length; i++) {
+      if (text.indexOf(SECURITY_MARKERS[i]) >= 0) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /**
+   * 第三方 WebUI 通用兜底：已登录且页面同时出现多个安全设置标志文案时，
+   * 认定为安全设置页，找「会话」标题（或登录有效时间所在区块）作为插入锚点。
+   */
+  function findGenericSecurityAnchor() {
+    if (!currentAuthToken()) {
+      return null;
+    }
+    var now = Date.now();
+    if (now - lastGenericSecurityCheck < 800) {
+      return null;
+    }
+    lastGenericSecurityCheck = now;
+    var present = 0;
+    var hasCore = false;
+    for (var i = 0; i < SECURITY_MARKERS.length; i++) {
+      if (findExactTextEl(SECURITY_MARKERS[i])) {
+        present++;
+        if (SECURITY_MARKERS[i] === '登录有效时间' || SECURITY_MARKERS[i] === '禁止多端登录') {
+          hasCore = true;
+        }
+      }
+    }
+    if (!hasCore || present < 3) {
+      return null;
+    }
+    var anchor = findExactTextEl('会话') || findExactTextEl('访问控制')
+      || findExactTextEl('登录有效时间');
+    if (!anchor) {
+      return null;
+    }
+    // 向上找一个「父容器含多个安全标志、自身只是其中一个区块」的层级，
+    // 把管理区插在这个区块之前（如 Material 主题的「会话」标题之前）。
+    var block = anchor;
+    for (var depth = 0; depth < 6; depth++) {
+      var parent = block.parentElement;
+      if (!parent || parent === document.body) {
+        break;
+      }
+      if (markerCountIn(parent) >= 3 && markerCountIn(block) < markerCountIn(parent)
+          && parent.children.length >= 2) {
+        return block;
+      }
+      block = parent;
+    }
+    return anchor;
+  }
+
   function syncSecuritySection() {
     if (!document.body) {
       return;
     }
-    var page = document.querySelector('.config-content .security-page') || document.querySelector('.security-page');
-    if (!page) {
+    if (document.getElementById('arpk-security-section')) {
       return;
     }
-    if (security && security.el && page.contains(security.el)) {
+    var page = document.querySelector('.config-content .security-page') || document.querySelector('.security-page');
+    if (page) {
+      ensureStyles();
+      security = createSecuritySection();
+      var firstBlock = page.querySelector('.security-block');
+      if (firstBlock && firstBlock.parentNode) {
+        firstBlock.insertAdjacentElement('afterend', security.el);
+      } else {
+        page.appendChild(security.el);
+      }
+      security.load();
+      return;
+    }
+    // 第三方主题：官方 .security-page 不存在时走通用锚点
+    var anchor = findGenericSecurityAnchor();
+    if (!anchor || !anchor.parentNode) {
       return;
     }
     ensureStyles();
     security = createSecuritySection();
-    var firstBlock = page.querySelector('.security-block');
-    if (firstBlock && firstBlock.parentNode) {
-      firstBlock.insertAdjacentElement('afterend', security.el);
-    } else {
-      page.appendChild(security.el);
-    }
+    security.el.style.margin = '16px 0 8px';
+    anchor.parentNode.insertBefore(security.el, anchor);
     security.load();
   }
 
