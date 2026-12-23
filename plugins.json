@@ -27,7 +27,7 @@
       "description": "为 ANI-RSS WebUI 增加 WebAuthn 通行密钥（Passkey）登录：登录页一键使用通行密钥登录，在 设置 → 安全 页内嵌管理（注册、重命名、删除与 RP 设置），也提供独立管理页。",
       "owner": "sucooer",
       "repo": "ani-rss-plugin",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "filename": "ani-rss-plugin-passkey-login.jar",
       "minVersion": "4.1.1",
       "type": "notification",
