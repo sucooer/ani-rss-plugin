@@ -10,7 +10,9 @@ import ani.rss.enums.StringEnum;
 import ani.rss.notification.openlist.OpenListConfig;
 import ani.rss.notification.openlist.OpenListFileInfo;
 import ani.rss.notification.openlist.OpenListUtil;
+import ani.rss.entity.torrent.TorrentsInfo;
 import ani.rss.service.DownloadService;
+import ani.rss.util.other.TorrentUtil;
 import ani.rss.util.basic.HttpReq;
 import ani.rss.util.other.ConfigUtil;
 import cn.hutool.core.io.FileUtil;
@@ -36,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Map;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -113,22 +116,80 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
         String target = downloadService.getDownloadPath(ani, downloadPathTemplate);
         target = ReUtil.replaceAll(target, "^[A-z]:", "");
 
+        // 批量下载时目录里可能有尚未下完的兄弟集，绝不能上传/删本地
+        Set<String> unfinished = unfinishedFileNames(localPath);
+
         if (ova) {
-            uploadOva(connection, localPath, target);
+            uploadOva(connection, localPath, target, unfinished);
             uploadExtras(connection, ani, localPath, target, true, uploadImage, uploadNfo);
             return true;
         }
 
         OpenListUtil openListUtil = OpenListUtil.getInstance(connection);
         if (deleteOldEpisode) {
-            deleteOldEpisode(openListUtil, localPath, target);
+            deleteOldEpisode(openListUtil, localPath, target, unfinished);
         }
 
-        upload(connection, openListUtil, localPath, target, deleteLocalFile);
+        upload(connection, openListUtil, localPath, target, deleteLocalFile, unfinished);
 
         uploadExtras(connection, ani, localPath, target, false, uploadImage, uploadNfo);
 
         return true;
+    }
+
+
+    /**
+     * 查询下载器中尚未完成的任务，返回其在本目录下的文件名集合。
+     * 批量补番时一集完成触发通知，目录里其它集可能还在下载，
+     * 这些文件是稀疏/零填充的，上传即损坏，必须跳过等各自完成通知。
+     * 查询失败时返回空集，退化为仅靠文件稳定性检查。
+     */
+    private Set<String> unfinishedFileNames(String localPath) {
+        Set<String> names = new HashSet<>();
+        try {
+            String normalizedLocal = new File(localPath).getCanonicalPath();
+            for (TorrentsInfo info : TorrentUtil.getTorrentsInfos()) {
+                if (Boolean.TRUE.equals(info.finished())) {
+                    continue;
+                }
+                String savePath = info.getSavePath();
+                if (StrUtil.isBlank(savePath)) {
+                    continue;
+                }
+                String normalizedSave = new File(savePath).getCanonicalPath();
+                if (!normalizedLocal.equals(normalizedSave)
+                        && !normalizedLocal.startsWith(normalizedSave + File.separator)
+                        && !normalizedSave.startsWith(normalizedLocal + File.separator)) {
+                    continue;
+                }
+                if (Objects.isNull(info.getFilesSupplier())) {
+                    continue;
+                }
+                for (String fileName : info.getFilesSupplier().get()) {
+                    names.add(new File(fileName).getName());
+                }
+                log.info("下载未完成任务 {} 进度 {}%，其文件将跳过上传", info.getName(), info.getProgress());
+            }
+        } catch (Exception e) {
+            log.warn("查询下载任务失败，仅靠文件稳定性检查: {}", e.getMessage());
+        }
+        return names;
+    }
+
+    /** 文件大小与修改时间在等待间隔内不变才视为写完。 */
+    private boolean isStable(File file) {
+        long size = file.length();
+        long modified = file.lastModified();
+        if (size <= 0) {
+            return false;
+        }
+        try {
+            Thread.sleep(3000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        return file.isFile() && file.length() == size && file.lastModified() == modified;
     }
 
     /** 每条通知使用自己的 OpenList 地址和凭据。 */
@@ -139,7 +200,7 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
     }
 
     /** 上传 OVA 和剧场版目录下的视频与字幕。 */
-    private void uploadOva(OpenListConfig connection, String localFilePath, String cloudFilePath) {
+    private void uploadOva(OpenListConfig connection, String localFilePath, String cloudFilePath, Set<String> unfinished) {
         List<File> files = FileUtils.listFileList(localFilePath);
         for (File file : files) {
             if (file.isDirectory()) {
@@ -152,6 +213,10 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
                 // 非视频与字幕 跳过
                 continue;
             }
+            if (unfinished.contains(name) || !isStable(file)) {
+                log.info("文件尚未下载完成，跳过上传 {}", file);
+                continue;
+            }
 
             // 开始上传
             uploadFile(connection, file.getAbsolutePath(), cloudFilePath);
@@ -159,11 +224,12 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
     }
 
     /** 删除云端需要被本地文件替换的旧同集文件。 */
-    private void deleteOldEpisode(OpenListUtil openListUtil, String localFilePath, String cloudFilePath) {
+    private void deleteOldEpisode(OpenListUtil openListUtil, String localFilePath, String cloudFilePath, Set<String> unfinished) {
         // 本地文件列表
         List<File> localFileList = FileUtils.listFileList(localFilePath)
                 .stream()
                 .filter(FileUtil::isFile)
+                .filter(file -> !unfinished.contains(file.getName()))
                 .toList();
 
         // 存储为MAP便于根据文件名寻找
@@ -189,6 +255,10 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
             }
             if (!ReUtil.contains(StringEnum.SEASON_REG, name)) {
                 // 确保命名
+                continue;
+            }
+            if (unfinished.contains(name)) {
+                log.info("文件尚未下载完成，跳过删除云端旧文件 {}", name);
                 continue;
             }
 
@@ -217,7 +287,7 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
 
     /** 上传番剧视频与字幕，配置允许时在上传成功后清理源文件。 */
     private void upload(OpenListConfig connection, OpenListUtil openListUtil,
-                        String localFilePath, String cloudFilePath, boolean deleteLocalFile) {
+                        String localFilePath, String cloudFilePath, boolean deleteLocalFile, Set<String> unfinished) {
         // 云端文件列表 存储为MAP便于根据文件名寻找
         Map<String, OpenListFileInfo> cloudFileMap = openListUtil.fsList(cloudFilePath, true)
                 .stream()
@@ -238,7 +308,15 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
                 // 确保命名
                 continue;
             }
+            if (unfinished.contains(name)) {
+                log.info("文件尚未下载完成，跳过上传 {}", file);
+                continue;
+            }
 
+            if (unfinished.contains(name)) {
+                log.info("文件尚未下载完成，跳过上传 {}", file);
+                continue;
+            }
             if (cloudFileMap.containsKey(name)) {
                 long localFileLength = file.length();
                 long cloudFileLength = cloudFileMap.get(name)
@@ -249,9 +327,21 @@ public class OpenListDownloadUploadPluginNotification implements BaseNotificatio
                 }
             }
 
+            if (!isStable(file)) {
+                log.info("文件仍在写入，跳过上传 {}", file);
+                continue;
+            }
+
             log.info("文件上传: {} => {}", file, cloudFilePath);
+            long sizeBefore = file.length();
 
             uploadFile(connection, file.getAbsolutePath(), cloudFilePath);
+
+            if (file.length() != sizeBefore) {
+                // 上传期间文件还在变，云端副本不可信，保留本地等下次通知重传
+                log.warn("上传期间文件大小变化，保留本地文件 {}", file);
+                continue;
+            }
 
             if (deleteLocalFile) {
                 log.info("删除本地文件 {}", file);
