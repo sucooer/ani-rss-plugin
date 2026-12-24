@@ -11,7 +11,7 @@
       "description": "下载完成后将文件上传到 OpenList，支持番剧和剧场版路径、洗版、上传后清理，并可附带上传封面/背景图与 NFO。",
       "owner": "sucooer",
       "repo": "ani-rss-plugin",
-      "version": "1.0.2",
+      "version": "1.0.4",
       "filename": "ani-rss-plugin-openlist-download-upload.jar",
       "minVersion": "4.1.0",
       "type": "notification",
